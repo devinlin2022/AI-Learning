@@ -1,0 +1,73 @@
+name: Daily content sync
+
+# Pulls the latest docs/ from the upstream AgentGuide repository, translates any
+# new or changed Chinese text into English, and commits the result. The commit
+# triggers the Pages deploy workflow.
+
+on:
+  schedule:
+    # 18:17 UTC daily (02:17 Asia/Shanghai) — off the hour to avoid GitHub's
+    # scheduled-workflow congestion window.
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+    inputs:
+      force_translate:
+        description: 'Re-translate everything, ignoring the cache'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: content-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync upstream docs
+        env:
+          UPSTREAM: adongwanai/AgentGuide
+          UPSTREAM_BRANCH: main
+          UPSTREAM_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}
+        run: npm run sync
+
+      - name: Translate zh -> en
+        env:
+          SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
+          LLM_MODEL: Qwen/Qwen2.5-72B-Instruct
+          LLM_FALLBACK: deepseek-ai/DeepSeek-V3.2
+          LLM_CONCURRENCY: '10'
+        run: |
+          if [ -z "$SILICONFLOW_API_KEY" ]; then
+            echo "::warning::SILICONFLOW_API_KEY secret is not set — skipping translation."
+            echo "Existing English content in content/en is kept as-is."
+            exit 0
+          fi
+          npm run translate
+
+      - name: Commit changes
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No upstream changes."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add content/
+          git commit -m "chore(content): sync upstream docs and translations ($(date -u +%Y-%m-%d))"
+          git push
