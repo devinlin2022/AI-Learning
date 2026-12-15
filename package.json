@@ -1,0 +1,24 @@
+{
+  "name": "ai-learning-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bilingual (中文/English) AI Learning Workbench built from the AgentGuide docs corpus.",
+  "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "translate": "node scripts/translate.mjs",
+    "build": "node scripts/build.mjs",
+    "all": "npm run sync && npm run translate && npm run build",
+    "serve": "node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "highlight.js": "^11.13.0",
+    "marked": "^18.4.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
