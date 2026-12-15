@@ -1,0 +1,30 @@
+# PR 1 Content Cleanup Log
+
+This log records the content that has been deleted or redirected in PR 1. The original locations are based on the initial commit
+`2e39b3bfe022d4e8225f3a22dff7da154cb4bf7d`; the full original text can be viewed through Git history and PR diff.
+
+## Cleanup Records
+
+| Number | Original File and Location | Type | Summary of Deletion or Adjustment | Retained Location or Alternative Entry | Reason |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| PR1-001 | `README.md:45`, Table of Contents | Duplicate Navigation | Removed the separate "2026 AI Research Directions" directory item | "Enter by Objective" research card in `README.md`; Research Frontiers section in `docs/README.md` | The same objective appeared in adjacent navigation items |
+| PR1-002 | `README.md:60-62`, Quick Navigation | Duplicate Navigation | Removed three dense direct links to documentation, interviews, projects, and resources | Complete documentation/project entry in `README.md`; Categorized navigation in `docs/README.md` | Converged scattered entries to a single documentation navigation, original targets remain accessible |
+| PR1-003 | `README.md:201-205,945,951`, Core Values and Practical Projects | Placeholder | Removed placeholder content such as `n items`, `XXXAgent`, `XXXMulti-Agent` that were not replaced | Original "Resume-Level Practical Projects" section and `projects/README.md` | Placeholders are not valid project names or quantities |
+| PR1-004 | `README.md:964`, Content Navigation | Editing Residue | Removed "I will create a three-column content navigation table" | The "Content Navigation" table that follows | The text was irrelevant to readers and part of the editing process |
+| PR1-005 | `README.md:1978-1984,1990-2002`, Quick Start | Invalid Commands and Placeholder Entries | Removed steps pointing to placeholder documents and non-existent `quickstart_agent.py`, `quickstart_rag_agent.py` run commands | Retained theoretical Agent and ReAct reading steps in the same section; Quick Start area in `docs/README.md` | Commands cannot be executed, and the related placeholder documents lack deliverable content |
+| PR1-006 | `README.md:2104-2131`, More Documentation | Duplicate Navigation | Removed duplicate lists of project documentation, learning paths, practical methods, and resources | `docs/README.md`; FAQ and contribution guidelines remain accessible through existing entries in `README.md` | These targets have already appeared in the main text or unified documentation navigation; `PROJECT_SUMMARY.md` is retained but no longer serves as an entry point |
+| PR1-007 | `CONTRIBUTING.md:189`, Contact Information | Invalid Placeholder | Removed `your-email@example.com` | GitHub Issues and community entry points in the same section | Placeholder email is not usable |
+| PR1-008 | `FAQ.md:149`, Licensing Information | Dead Link Removal | Removed the "See" entry pointing to a non-existent `LICENSE` file | Original usage explanation in the FAQ remains unchanged | The repository currently has no linkable license file |
+| PR1-009 | `resources/agent/frameworks.md:372`, Related Section | Dead Link Removal | Removed the entry for the non-existent LlamaIndex guide | Existing LangChain and multi-agent framework entries in the same list | No semantically equivalent local page exists |
+| PR1-010 | `resources/rag/document-parsing.md:1285`, Related Documentation | Dead Link Removal | Removed the entry for the non-existent Embedding documentation | Existing vector database and RAG overview entries in the same list | No semantically equivalent local page exists |
+| PR1-011 | `resources/rag/vector-db.md:216,219-221`, Related Documentation | Dead Link Removal | Removed the entries for the non-existent Embedding documentation and vector database practical entry, and the separator line that followed | Existing RAG framework and RAG overview entries in the same list | Both targets do not exist, and no non-placeholder equivalent local pages are available |
+| PR1-012 | `resources/tools.md:331-333`, Related Resources | Dead Link Redirect | Redirected three non-existent targets (papers, tutorials, and projects) to existing entries | `resources/31篇LLM的经典论文速读版清单.md`, `resources/learning-resources.md`, `projects/README.md` | Retained navigation semantics and fixed local targets |
+| PR1-013 | `CONTRIBUTING.md:166,191`, Claiming Mechanism and Contact Information | Incorrect Address Redirect | Changed the Issues address of the wrong repository to `adongwanai/AgentGuide` | GitHub Issues of this repository | Original link pointed to another repository |
+| PR1-014 | `README.md:1036,1055,1101,1121-1122,1135-1138,1148,1195-1196,1265,1303,1329,1769`, Technical and Project Content | Placeholder Entry Removal | Removed 13 "In Progress" document recommendations in the root `README.md`; retained the framework comparison table with the resource column set to `—` | Adjacent entries for completed documents remain unchanged; placeholder files continue to be retained in their original paths | The homepage does not recommend pages that have not yet delivered content to visitors |
+| PR1-015 | `README.md:52,428,951`, Table of Contents, How to Use, and Project Entries | Placeholder and Anchor Correction | Removed `N X Agent` placeholder notation; redirected resource navigation and project entries to existing targets | `docs/README.md#项目与资源`; "Resume-Level Practical Projects" section in `README.md` | Original resource titles have been merged, and original project anchor format was incorrect |
+
+## Not Included in This Cleanup
+
+- Did not rewrite knowledge content, project promotions, statistical figures, or star guidance.
+- Did not modify `PROJECT_SUMMARY.md`, placeholder document content, licenses, or third-party materials.
+- Did not move or rename any existing files and directories.

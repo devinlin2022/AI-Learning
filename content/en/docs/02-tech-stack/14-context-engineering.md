@@ -6,123 +6,122 @@ topic:
   - Context Engineering
   - RAG
 ---
+# In-Depth Analysis of Long Texts: The "Context Trap" of Large Models and 6 Repair Techniques
 
-# 长文深度解析：大模型的"上下文陷阱"与6大修复技巧
+## Introduction
 
-## 引言
+With the release of large models like GPT-4.5, Claude 4.5, and Gemini 2.5, which support context windows of up to a million tokens, the entire AI community is buzzing. Many people believe that as long as the context window is large enough, all tools, documents, and historical records can be stuffed into it, allowing the model to handle everything on its own—wouldn't this be the super intelligent assistant we've been dreaming of?
 
-随着 GPT-4.5、Claude 4.5、Gemini 2.5 等大模型相继推出百万级上下文窗口，整个AI圈都沸腾了。很多人认为：只要上下文窗口够大，就可以把所有工具、文档、历史记录统统塞进去，让模型自己处理——这不就是我们梦寐以求的超级智能助手吗？
+But reality is far more brutal.
 
-但现实远比想象残酷。
+**A longer context does not necessarily mean a better response.** In fact, when the context is overloaded, your AI application may break in various unexpected ways: generating hallucinations, repeating past mistakes, invoking irrelevant tools, or even contradicting itself.
 
-**更长的上下文不等于更好的响应。** 事实上，当上下文过载时，你的AI应用可能会以各种意想不到的方式崩溃：产生幻觉、重复过去的错误、调用无关的工具，甚至自相矛盾。
+Recently, the LangChain team, based on Drew Breunig's in-depth analysis article "How to Fix Your Context," open-sourced a comprehensive practice guide for context engineering. As a large model algorithm engineer, I have delved deeply into this guide and will now break it down for you in detail:
 
-最近，LangChain 团队基于 Drew Breunig 的深度分析文章《How to Fix Your Context》，开源了一套完整的上下文工程（Context Engineering）实践方案。作为大模型算法工程师，我深入研究了这套方案，今天就来给大家详细拆解：
+- **Why does context fail?**
+- **What are the 6 repair techniques?**
+- **How can they be applied in real projects?**
 
-- **上下文为什么会失效？**
-- **有哪6种修复技巧？**
-- **如何在实际项目中应用？**
-
-文章较长，建议收藏慢慢看。Let's dive in! 🚀
+This is a long article, so I recommend bookmarking it and reading it at your own pace. Let's dive in! 🚀
 
 ---
 
-## 一、什么是上下文工程？
+## 1. What is Context Engineering?
 
-正如 Andrej Karpathy 所说，**上下文工程是一门精妙的艺术与科学——在上下文窗口中填充恰到好处的信息，以支持下一步的推理。**
+As Andrej Karpathy said, **context engineering is a subtle art and science—filling the context window with just the right amount of information to support the next inference.**
 
-听起来简单，但实际操作中，随着上下文的不断累积（工具调用、文档检索、多轮对话），上下文可能变得：
-- **有毒**（poisoned）：错误信息反复被引用
-- **分散注意力**（distracting）：模型过度关注历史而忽略训练知识
-- **混乱**（confusing）：无关信息干扰决策
-- **冲突**（clashing）：内部信息自相矛盾
+It sounds simple, but in practice, as the context accumulates (tool invocations, document retrievals, multi-turn conversations), the context can become:
+- **Toxic** (poisoned): incorrect information is repeatedly referenced
+- **Distracting**: the model overfocuses on history and ignores training knowledge
+- **Confusing**: irrelevant information interferes with decision-making
+- **Conflicting**: internal information contradicts itself
 
-下面这张图完美总结了上下文工程的核心技巧：
+The following image perfectly summarizes the core techniques of context engineering:
 
 ![1762235489139.png](https://youke1.picui.cn/s1/2025/11/04/6909943b0f6a9.png)
 
 ---
 
-## 二、上下文的4种失效模式
+## 2. Four Common Modes of Context Failure
 
-在介绍解决方案之前，我们先要理解问题本质。Drew Breunig 总结了上下文失效的4种典型模式：
+Before introducing solutions, we need to understand the nature of the problem. Drew Breunig summarized four typical modes of context failure:
 
-### 2.1 上下文中毒（Context Poisoning）
+### 2.1 Context Poisoning
 
-**定义**：当幻觉或错误进入上下文后，被模型反复引用和强化。
+**Definition**: When hallucinations or errors enter the context, they are repeatedly referenced and reinforced by the model.
 
-**案例**：DeepMind 团队在 Gemini 2.5 技术报告中提到，他们让 Gemini 玩宝可梦游戏时，模型偶尔会产生幻觉。一旦"目标"部分被污染（比如认为自己需要完成一个根本不存在的任务），智能体就会制定荒谬的策略，并不断重复无效行为。
+**Case Study**: The DeepMind team mentioned in the Gemini 2.5 technical report that when they had Gemini play Pokémon, the model occasionally generated hallucinations. Once the "goal" section was poisoned (e.g., believing it needed to complete a non-existent task), the agent would formulate absurd strategies and repeatedly perform ineffective actions.
 
-**危害**：模型会执着于实现不可能的目标，陷入死循环。
+**Harm**: The model becomes fixated on achieving impossible goals, leading to a dead loop.
 
-### 2.2 上下文干扰（Context Distraction）
+### 2.2 Context Distraction
 
-**定义**：上下文过长时，模型过度关注历史记录，忽略了训练时学到的知识。
+**Definition**: When the context is too long, the model overfocuses on historical records and ignores the knowledge it learned during training.
 
-**数据支持**：
-- Gemini 2.5 Pro 虽然支持 100 万+ token 的上下文，但当上下文超过 10 万 token 时，就开始倾向于重复历史操作，而不是生成新策略
-- Databricks 研究发现，Llama 3.1 405B 的正确率在 32k token 左右就开始下降，更小的模型下降得更早
+**Data Support**:
+- Although Gemini 2.5 Pro supports a context of over 1 million tokens, when the context exceeds 100,000 tokens, it starts to prefer repeating historical actions over generating new strategies.
+- Databricks research found that the accuracy of Llama 3.1 405B begins to decline around 32,000 tokens, and smaller models decline even earlier.
 
-**启示**：即使模型支持超长上下文，也不意味着应该全部填满。
+**Insight**: Even if the model supports an extremely long context, it doesn't mean you should fill it up entirely.
 
-### 2.3 上下文混淆（Context Confusion）
+### 2.3 Context Confusion
 
-**定义**：上下文中的冗余内容被模型错误使用，导致低质量响应。
+**Definition**: Redundant content in the context is misused by the model, leading to low-quality responses.
 
-**典型场景**：MCP（Model Context Protocol）工具过载。
+**Typical Scenario**: Overloading of MCP (Model Context Protocol) tools.
 
-**实验证据**：
-- Berkeley Function-Calling Leaderboard 显示，当提供多个工具时，**所有模型的表现都会下降**
-- 一项研究发现，量化版 Llama 3.1 8B 在面对 46 个工具时失败，但只给 19 个工具时就成功了——即使上下文窗口还很充裕
+**Experimental Evidence**:
+- The Berkeley Function-Calling Leaderboard shows that **all models perform worse when provided with multiple tools**.
+- A study found that the quantized version of Llama 3.1 8B failed when given 46 tools but succeeded with only 19 tools—despite having ample context window capacity.
 
-**核心问题**：模型会试图使用上下文中的所有信息，即使它们与任务无关。
+**Core Issue**: The model tries to use all the information in the context, even if it is irrelevant to the task.
 
 ![gemma_irrelevance](https://www.dbreunig.com/img/gemma_irrelevance.png)
 
-### 2.4 上下文冲突（Context Clash）
+### 2.4 Context Conflict
 
-**定义**：上下文中累积的信息自相矛盾。
+**Definition**: Contradictory information accumulates in the context.
 
-**重磅研究**：微软和 Salesforce 的联合团队做了一个实验：
-- 把一个完整的提示词拆分成多轮对话
-- 所有信息都相同，只是分阶段提供
-- 结果：**平均性能下降 39%**
-- 甚至 OpenAI 的 o3 模型得分从 98.1 暴跌到 64.1
+**Major Study**: A joint team from Microsoft and Salesforce conducted an experiment:
+- They split a complete prompt into multiple rounds of conversation
+- All information was the same, just provided in stages
+- Result: **average performance dropped by 39%**
+- Even OpenAI's o3 model score plummeted from 98.1 to 64.1
 
 ![sharded_prompt](https://www.dbreunig.com/img/sharded_prompt.png)
 
-**原因**：早期的错误回答会留在上下文中，影响后续推理。研究团队总结：
-> "当 LLM 在对话中走错方向时，它们就会迷失并无法恢复。"
+**Reason**: Early incorrect responses remain in the context, affecting subsequent inferences. The research team concluded:
+> "When LLMs take a wrong turn in a conversation, they get lost and cannot recover."
 
-**对 Agent 的影响**：Agent 需要从文档、工具调用、子任务中收集上下文，这些来自不同来源的信息更容易产生冲突。
+**Impact on Agents**: Agents need to gather context from documents, tool invocations, and subtasks. Information from different sources is more likely to conflict.
 
 ---
 
-## 三、6大上下文修复技巧
+## 3. Six Major Context Repair Techniques
 
-了解了问题，现在来看解决方案。这6种技巧环环相扣，可以单独使用，也可以组合应用。
+Now that we understand the problems, let's look at the solutions. These six techniques are interconnected and can be used individually or in combination.
 
-### 技巧1：RAG（检索增强生成）
+### Technique 1: RAG (Retrieval-Augmented Generation)
 
 ![RAG](https://www.dbreunig.com/img/rag.png)
 
-**核心思想**：选择性地添加相关信息，而不是一股脑全塞进去。
+**Core Idea**: Add relevant information selectively rather than dumping everything in.
 
-**现状**：每当模型上下文窗口扩大，就有人喊"RAG 已死"。Llama 4 Scout 推出 1000 万 token 窗口时，这种声音尤其响亮。
+**Current Situation**: Every time the model's context window expands, some people proclaim "RAG is dead." This was especially loud when Llama 4 Scout introduced a 10 million token window.
 
-**事实**：RAG 不仅没死，反而更重要了！
+**Fact**: RAG is not only alive but more important than ever!
 
-- 如果把上下文当作"杂物抽屉"，杂物会影响模型响应
-- 即使有超大窗口，精准检索依然是提升质量的关键
-- RAG 的本质是**信息管理**，而不是窗口大小问题
+- If the context is treated as a "junk drawer," the clutter will affect the model's response.
+- Even with a very large window, precise retrieval remains key to improving quality.
+- The essence of RAG is **information management**, not a window size issue.
 
-**实现要点**（基于 LangGraph）：
-- 文档切块：使用 RecursiveCharacterTextSplitter
-- 向量存储：OpenAI Embeddings
-- 智能检索：先明确研究范围，再执行检索
-- 性能：复杂查询约消耗 25k tokens（含工具调用）
+**Implementation Points** (based on LangGraph):
+- Document chunking: use `RecursiveCharacterTextSplitter`
+- Vector storage: use OpenAI Embeddings
+- Intelligent retrieval: first define the scope of research, then execute the retrieval
+- Performance: complex queries consume about 25,000 tokens (including tool invocations)
 
-**代码示例**：
+**Code Example**:
 
 ```python
 from langchain_community.document_loaders import WebBaseLoader
@@ -131,66 +130,65 @@ from langchain_openai import OpenAIEmbeddings
 from langchain_chroma import Chroma
 from langchain.tools.retriever import create_retriever_tool
 
-# 1. 加载并切分文档
+# 1. Load and split documents
 loader = WebBaseLoader("https://lilianweng.github.io/posts/2023-06-23-agent/")
 docs = loader.load()
 text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
 documents = text_splitter.split_documents(docs)
 
-# 2. 创建向量存储
+# 2. Create vector storage
 embeddings = OpenAIEmbeddings()
 vectorstore = Chroma.from_documents(documents, embeddings)
 retriever = vectorstore.as_retriever(search_kwargs={"k": 5})
 
-# 3. 封装为工具
+# 3. Wrap as a tool
 retriever_tool = create_retriever_tool(
     retriever,
     "retrieve_blog_posts",
-    "搜索并返回 Lilian Weng 关于 AI Agent 的博客文章片段"
+    "Search and return fragments of Lilian Weng's blog posts about AI Agents"
 )
 
-# 4. 在 LangGraph 中使用
+# 4. Use in LangGraph
 from langgraph.prebuilt import create_react_agent
 from langchain_anthropic import ChatAnthropic
 
 llm = ChatAnthropic(model="claude-sonnet-4-20250514")
 agent = create_react_agent(llm, [retriever_tool])
 
-# 执行查询
+# Execute query
 result = agent.invoke({
-    "messages": [("user", "什么是 reward hacking？给我详细解释")]
+    "messages": [("user", "What is reward hacking? Give me a detailed explanation")]
 })
 ```
-
-**关键点**：模型会先调用检索工具获取相关文档片段，再基于这些片段生成答案，而不是把所有文档塞进上下文。
+**Key Point**: The model will first call the retrieval tool to obtain relevant document snippets, and then generate answers based on these snippets, rather than stuffing all documents into the context.
 
 ---
 
-### 技巧2：工具装载（Tool Loadout）
+### Technique 2: Tool Loadout
 
 ![Tool Loadout](https://www.dbreunig.com/img/tool_loadout.png)
 
-**核心思想**：只加载与任务相关的工具定义。
+**Core Idea**: Load only the tool definitions relevant to the task.
 
-**术语来源**："Loadout"是游戏术语，指开局前选择的技能、武器和装备组合——根据关卡、队友和自身能力量身定制。
+**Term Origin**: "Loadout" is a gaming term, referring to the combination of skills, weapons, and equipment selected before the start of a game—customized according to the level, teammates, and personal abilities.
 
-**关键研究**：
-- **RAG MCP 论文**：用向量数据库存储工具描述，根据提示词检索相关工具
-- **测试发现**：对于 DeepSeek-v3，工具超过 30 个时，描述开始重叠造成混淆；超过 100 个几乎必然失败
-- **效果**：动态选择少于 30 个工具，工具选择准确率提升 **3倍**
+**Key Research**:
+- **RAG MCP Paper**: Store tool descriptions in a vector database and retrieve relevant tools based on the prompt.
+- **Test Findings**: For DeepSeek-v3, when the number of tools exceeds 30, descriptions start to overlap and cause confusion; when it exceeds 100, failure is almost certain.
+- **Effect**: Dynamically selecting fewer than 30 tools improves tool selection accuracy by **3 times**.
 
-**"Less is More"研究**：
-- 使用 LLM 驱动的工具推荐器，让模型先推理"需要哪些工具"
-- 再通过语义搜索确定最终工具集
-- Llama 3.1 8B 性能提升 **44%**
-- 即使准确率不变，功耗降低 18%，速度提升 77%（边缘计算场景）
+**"Less is More" Study**:
+- Use an LLM-driven tool recommender to let the model first infer "which tools are needed."
+- Then determine the final tool set through semantic search.
+- Llama 3.1 8B performance improved by **44%**.
+- Even if the accuracy remains unchanged, power consumption is reduced by 18%, and speed is increased by 77% (in edge computing scenarios).
 
-**实践建议**：
-- 小型 Agent 手工精选少量工具即可
-- 大型系统必须实现动态工具选择
-- 边缘设备尤其要注意工具数量（功耗和速度）
+**Practical Suggestions**:
+- For small Agents, manually select a small number of tools.
+- Large systems must implement dynamic tool selection.
+- Pay special attention to the number of tools on edge devices (power consumption and speed).
 
-**代码示例**：
+**Code Example**:
 
 ```python
 import math
@@ -198,7 +196,7 @@ from langchain_openai import OpenAIEmbeddings
 from langchain_chroma import Chroma
 from langchain.tools import tool
 
-# 1. 定义工具池（以 math 库为例）
+# 1. Define the tool pool (using the math library as an example)
 @tool
 def add(a: float, b: float) -> float:
     """计算两个数的和"""
@@ -209,11 +207,11 @@ def multiply(a: float, b: float) -> float:
     """计算两个数的乘积"""
     return math.multiply(a, b)
 
-# ... 定义更多工具
+# ... Define more tools
 
-all_tools = [add, multiply, ...]  # 假设有 50+ 个工具
+all_tools = [add, multiply, ...]  # Assume there are 50+ tools
 
-# 2. 为每个工具创建描述和索引
+# 2. Create descriptions and indexes for each tool
 tool_descriptions = [
     f"名称: {tool.name}\n描述: {tool.description}" 
     for tool in all_tools
@@ -222,56 +220,56 @@ tool_descriptions = [
 embeddings = OpenAIEmbeddings()
 vectorstore = Chroma.from_texts(tool_descriptions, embeddings)
 
-# 3. 根据用户查询动态选择工具
+# 3. Dynamically select relevant tools based on user query
 def select_relevant_tools(query: str, top_k: int = 5):
-    # 语义搜索最相关的工具
+    # Semantic search for the most relevant tools
     docs = vectorstore.similarity_search(query, k=top_k)
     tool_indices = [int(doc.metadata['index']) for doc in docs]
     return [all_tools[i] for i in tool_indices]
 
-# 4. 使用选定的工具
+# 4. Use the selected tools
 user_query = "我需要计算一些数学运算"
 selected_tools = select_relevant_tools(user_query, top_k=5)
 
-# 只绑定相关工具，避免上下文混淆
+# Bind only relevant tools to avoid context confusion
 agent = create_react_agent(llm, selected_tools)
 ```
 
-**关键点**：工具数量从 50+ 降到 5 个，上下文更清晰，工具选择准确率提升 3 倍，速度和功耗都大幅优化。
+**Key Point**: The number of tools is reduced from 50+ to 5, making the context clearer, improving tool selection accuracy by 3 times, and significantly optimizing speed and power consumption.
 
 ---
 
-### 技巧3：上下文隔离（Context Quarantine）
+### Technique 3: Context Quarantine
 
 ![Context Quarantine](https://www.dbreunig.com/img/context_quarantine.png)
 
-**核心思想**：把任务拆分到独立的线程中，每个线程有自己的上下文。
+**Core Idea**: Break down tasks into separate threads, each with its own context.
 
-**最佳案例**：Anthropic 的多智能体研究系统
+**Best Case**: Anthropic's multi-agent research system
 
-Anthropic 团队在博客中详细介绍了他们的架构：
-> "搜索的本质是压缩：从庞大语料库中提炼洞察。子智能体通过并行运行于各自的上下文窗口来促进压缩，同时探索问题的不同方面。"
+The Anthropic team detailed their architecture in a blog post:
+> "The essence of search is compression: distilling insights from a vast corpus. Sub-agents facilitate compression by running in parallel within their own context windows, while exploring different aspects of the problem."
 
-**核心优势**：
-- **关注点分离**：每个子智能体有专属工具、提示和探索路径
-- **降低路径依赖**：独立调查，互不干扰
-- **大幅提升性能**：Claude Opus 4（主智能体）+ Claude Sonnet 4（子智能体）的多智能体系统，比单智能体 Opus 4 性能提升 **90.2%**
+**Core Advantages**:
+- **Separation of Concerns**: Each sub-agent has dedicated tools, prompts, and exploration paths.
+- **Reduced Path Dependency**: Independent investigations, no interference.
+- **Significant Performance Improvement**: The multi-agent system of Claude Opus 4 (main agent) + Claude Sonnet 4 (sub-agents) outperforms the single-agent Opus 4 by **90.2%**.
 
-**典型场景**：广度优先搜索
+**Typical Scenario**: Breadth-First Search
 
-例如："找出标普 500 信息技术板块所有公司的董事会成员"
-- 单智能体：缓慢的顺序搜索，容易失败
-- 多智能体：拆解任务给子智能体，并行处理，成功率高
+For example: "Find the board members of all companies in the S&P 500 Information Technology sector."
+- Single Agent: Slow sequential search, prone to failure.
+- Multi-Agent: Decompose the task for sub-agents, process in parallel, high success rate.
 
-**实现要点**：
-- 设计不同类型的智能体（研究型、计算型、分析型等）
-- 每个智能体有专属工具集和提示词
-- 主智能体负责任务分配和结果汇总
-- 适合可并行化的问题
+**Implementation Points**:
+- Design different types of agents (research, computation, analysis, etc.).
+- Each agent has its own toolset and prompts.
+- The main agent is responsible for task allocation and result aggregation.
+- Suitable for problems that can be parallelized.
 
-**局限**：不适合需要多智能体频繁共享上下文的场景。
+**Limitations**: Not suitable for scenarios where frequent context sharing among multiple agents is required.
 
-**代码示例**：
+**Code Example**:
 
 ```python
 from langgraph.graph import StateGraph, MessagesState, START, END
@@ -279,7 +277,7 @@ from langgraph.prebuilt import create_react_agent
 from langchain_anthropic import ChatAnthropic
 from langchain.tools import tool
 
-# 1. 定义专家智能体的工具
+# 1. Define the tools for expert agents
 @tool
 def multiply(a: float, b: float) -> float:
     """计算两个数的乘积"""
@@ -293,10 +291,10 @@ def add(a: float, b: float) -> float:
 @tool
 def web_search(query: str) -> str:
     """执行网页搜索"""
-    # 实际实现会调用搜索 API
+    # Actual implementation would call a search API
     return f"搜索结果: {query}"
 
-# 2. 创建专家智能体（各自独立的上下文）
+# 2. Create expert agents (each with its own independent context)
 math_agent = create_react_agent(
     ChatAnthropic(model="claude-sonnet-4-20250514"),
     tools=[add, multiply],
@@ -309,9 +307,9 @@ research_agent = create_react_agent(
     state_modifier="你是研究专家，专注于信息搜索和分析。"
 )
 
-# 3. 创建 Supervisor 节点
+# 3. Create the Supervisor node
 def supervisor(state: MessagesState):
-    """主智能体：路由任务到合适的专家"""
+    """Main Agent: Route tasks to the appropriate expert"""
     llm = ChatAnthropic(model="claude-opus-4-20250514")
     
     system_prompt = """你是任务协调员。分析用户请求：
@@ -320,11 +318,11 @@ def supervisor(state: MessagesState):
     - 如果任务完成，返回 'FINISH'
     """
     
-    # 分析并路由
+    # Analyze and route
     response = llm.invoke([system_prompt] + state["messages"])
     return {"next": response.tool_calls[0]["name"] if response.tool_calls else "FINISH"}
 
-# 4. 构建多智能体图
+# 4. Build the multi-agent graph
 workflow = StateGraph(MessagesState)
 workflow.add_node("supervisor", supervisor)
 workflow.add_node("math_expert", math_agent)
@@ -343,33 +341,32 @@ workflow.add_conditional_edges(
 
 app = workflow.compile()
 
-# 5. 执行任务
+# 5. Execute the task
 result = app.invoke({
     "messages": [("user", "帮我搜索量子计算的最新进展，然后计算 123 * 456")]
 })
 ```
-
-**关键点**：每个专家智能体在独立的上下文中工作，互不干扰。Supervisor 负责任务分解和结果汇总，性能提升 90.2%。
+**Key Points**: Each expert agent works in an independent context without interfering with each other. The Supervisor is responsible for task decomposition and result aggregation, achieving a performance improvement of 90.2%.
 
 ---
 
-### 技巧4：上下文修剪（Context Pruning）
+### Technique 4: Context Pruning
 
 ![Context Pruning](https://www.dbreunig.com/img/context_pruning.png)
 
-**核心思想**：删除上下文中不相关或不必要的信息。
+**Core Idea**: Remove irrelevant or unnecessary information from the context.
 
-**应用场景**：Agent 在调用工具和收集文档时会不断积累上下文，定期修剪可以去除冗余。
+**Application Scenarios**: As the agent calls tools and collects documents, the context continuously accumulates. Regular pruning can eliminate redundancy.
 
-**推荐工具**：Provence
+**Recommended Tool**: Provence
 
-Provence 是一个高效的问答系统上下文修剪器：
-- **模型大小**：仅 1.75 GB
-- **速度**：快速
-- **准确性**：高
-- **易用性**：几行代码搞定
+Provence is an efficient context pruner for question-answering systems:
+- **Model Size**: Only 1.75 GB
+- **Speed**: Fast
+- **Accuracy**: High
+- **Ease of Use**: Just a few lines of code
 
-**使用示例**：
+**Usage Example**:
 
 ```python
 from transformers import AutoModel
@@ -379,58 +376,58 @@ provence = AutoModel.from_pretrained(
     trust_remote_code=True
 )
 
-# 读取维基百科条目
+# Read a Wikipedia entry
 with open('alameda_wiki.md', 'r', encoding='utf-8') as f:
     alameda_wiki = f.read()
 
-# 根据问题修剪文章
+# Prune the article based on the question
 question = 'What are my options for leaving Alameda?'
 provence_output = provence.process(question, alameda_wiki)
 ```
 
-**效果**：可以删减 **95%** 的内容，只保留相关部分。
+**Effect**: It can reduce the content by **95%**, retaining only the relevant parts.
 
-**架构建议**：
-- 使用字典或结构化数据维护上下文
-- 在每次 LLM 调用前组装成字符串
-- 修剪时保护核心指令和目标
-- 可选择性修剪文档或历史记录部分
+**Architecture Suggestions**:
+- Use dictionaries or structured data to maintain context
+- Assemble the context into a string before each LLM call
+- Protect core instructions and objectives during pruning
+- Optionally prune document or history sections
 
-**性能提升**：
-- 某案例中，从 25k tokens（RAG）降至 **11k tokens**（RAG + 修剪）
-- 答案质量不变
+**Performance Improvement**:
+- In one case, reduced from 25k tokens (RAG) to **11k tokens** (RAG + pruning)
+- Answer quality remains unchanged
 
 ---
 
-### 技巧5：上下文摘要（Context Summarization）
+### Technique 5: Context Summarization
 
 ![Context Summarization](https://www.dbreunig.com/img/context_summarization.png)
 
-**核心思想**：将累积的上下文浓缩成简洁摘要。
+**Core Idea**: Condense accumulated context into a concise summary.
 
-**历史渊源**：最初是为了应对小上下文窗口而生——快到上限时，生成摘要并开启新对话。用户在 ChatGPT/Claude 中手动操作过。
+**Historical Origin**: Initially developed to handle small context windows—when approaching the limit, generate a summary and start a new conversation. Users have manually operated this in ChatGPT/Claude.
 
-**新发现**：即使窗口够大，摘要依然有价值！
+**New Discovery**: Summarization is still valuable even when the window is large!
 
-回顾 Gemini 团队的发现：
-> "当上下文超过 10 万 tokens 时，智能体倾向于重复历史操作，而非生成新策略。"
+Reviewing the findings of the Gemini team:
+> "When the context exceeds 100,000 tokens, the agent tends to repeat historical actions rather than generating new strategies."
 
-这就是**上下文干扰**的典型表现。
+This is a typical manifestation of **context interference**.
 
-**实现难点**：
-- **容易做，难做好**：关键在于判断哪些信息应该保留
-- **需要细致调优**：针对特定 Agent 定制摘要策略
-- **建议**：把摘要功能独立出来，作为专门的 LLM 驱动阶段，方便收集评估数据和优化
+**Implementation Challenges**:
+- **Easy to do, hard to do well**: The key is to determine which information should be retained.
+- **Requires fine-tuning**: Customize summarization strategies for specific agents.
+- **Suggestion**: Make the summarization function a separate, LLM-driven stage to facilitate data collection and optimization.
 
-**模型选择**：
-- 使用成本更低的模型（如 GPT-4o-mini）进行摘要
-- 目标：压缩 50-70% 的长度，保留所有关键信息
+**Model Selection**:
+- Use a more cost-effective model (such as GPT-4o-mini) for summarization.
+- Goal: Compress the length by 50-70% while retaining all key information.
 
-**vs 修剪**：
-- **修剪**：删除无关内容
-- **摘要**：压缩所有信息（适合内容都相关但冗长的场景）
+**Vs Pruning**:
+- **Pruning**: Remove irrelevant content.
+- **Summarization**: Compress all information (suitable for scenarios where all content is relevant but lengthy).
 
-**代码示例**：
+**Code Example**:
 
 ```python
 from typing import TypedDict
@@ -440,56 +437,56 @@ from langchain_anthropic import ChatAnthropic
 
 class AgentState(TypedDict):
     messages: list
-    tool_results: str  # 工具调用的原始结果
-    summary: str       # 摘要后的结果
+    tool_results: str  # Raw results from tool calls
+    summary: str       # Summarized results
 
 def tool_call_node(state: AgentState):
-    """模拟工具调用，返回长文本"""
-    # 假设这是一个检索到的长文档
+    """Simulate tool calls, returning long text"""
+    # Assume this is a long document retrieved
     long_document = """
-    [此处是 5000 字的检索文档内容...]
-    包含大量细节、案例、引用等信息...
+    [This is the content of a 5000-word retrieved document...]
+    Contains a large amount of details, cases, references, etc...
     """
     return {"tool_results": long_document}
 
 def summarize_node(state: AgentState):
-    """摘要节点：压缩工具结果"""
+    """Summarization node: compress tool results"""
     summarizer = ChatOpenAI(model="gpt-4o-mini")
     
-    prompt = f"""请将以下内容压缩为简洁摘要，保留所有关键信息：
+    prompt = f"""Please compress the following content into a concise summary, retaining all key information:
 
-要求：
-1. 压缩到原长度的 30-50%
-2. 保留核心论点、关键数据和重要结论
-3. 删除冗余描述和重复内容
-4. 保持信息完整性
+Requirements:
+1. Compress to 30-50% of the original length
+2. Retain core arguments, key data, and important conclusions
+3. Remove redundant descriptions and repetitive content
+4. Maintain information completeness
 
-原文：
+Original text:
 {state['tool_results']}
 
-摘要："""
+Summary:"""
     
     response = summarizer.invoke(prompt)
     return {"summary": response.content}
 
 def respond_node(state: AgentState):
-    """基于摘要生成最终答案"""
+    """Generate the final answer based on the summary"""
     llm = ChatAnthropic(model="claude-sonnet-4-20250514")
     
-    # 使用摘要而非原始长文档
-    prompt = f"""基于以下摘要信息回答用户问题：
+    # Use the summary instead of the original long document
+    prompt = f"""Answer the user's question based on the following summary information:
 
-摘要：
+Summary:
 {state['summary']}
 
-用户问题：
+User question:
 {state['messages'][-1]['content']}
 """
     
     response = llm.invoke(prompt)
     return {"messages": state["messages"] + [{"role": "assistant", "content": response.content}]}
 
-# 构建工作流
+# Build the workflow
 workflow = StateGraph(AgentState)
 workflow.add_node("tool_call", tool_call_node)
 workflow.add_node("summarize", summarize_node)
@@ -502,92 +499,91 @@ workflow.add_edge("respond", END)
 
 app = workflow.compile()
 
-# 执行
+# Execute
 result = app.invoke({
-    "messages": [{"role": "user", "content": "解释一下强化学习中的 reward hacking"}]
+    "messages": [{"role": "user", "content": "Explain reward hacking in reinforcement learning"}]
 })
 ```
-
-**关键点**：通过摘要将 5000 字压缩到 1500-2500 字，上下文清晰，答案质量不变，成本降低 50-70%。
+**Key Points**: Compress 5000 characters to 1500-2500 characters through summarization, maintaining clear context and answer quality, while reducing costs by 50-70%.
 
 ---
 
-### 技巧6：上下文卸载（Context Offloading）
+### Technique 6: Context Offloading
 
 ![Context Offload](https://www.dbreunig.com/img/context_offload.png)
 
-**核心思想**：把信息存储到 LLM 上下文之外，通常通过工具管理。
+**Core Idea**: Store information outside the LLM context, typically managed through tools.
 
-**个人最爱**：这是我最喜欢的技巧，因为它**简单到你不敢相信它有效**。
+**Personal Favorite**: This is my favorite technique because it is **so simple you can hardly believe it works**.
 
-**Anthropic 的 "think" 工具**
+**Anthropic's "think" Tool**
 
-Anthropic 发布了详细的技术博客，介绍他们的"think"工具（本质是一个草稿本）：
+Anthropic published a detailed technical blog post about their "think" tool (essentially a notepad):
 
-> "我们给 Claude 提供了一个额外的思考步骤——配有专属空间——作为得出最终答案的一部分……这在执行长工具调用链或多步骤对话时特别有用。"
+> "We provided Claude with an additional thinking step—complete with dedicated space—as part of deriving the final answer…… This is particularly useful when executing long chains of tool calls or multi-step conversations."
 
-**小吐槽**：这个工具应该叫 `scratchpad`（草稿本）更直观！一听就知道功能——让模型记笔记，不污染主上下文，且便于后续参考。"think"这个名字容易和"扩展思考"混淆，还不必要地拟人化了……
+**Minor Complaint**: This tool should be called `scratchpad` (notepad) for more intuitive understanding! The name immediately conveys its function—letting the model take notes, avoiding pollution of the main context, and facilitating subsequent reference. The name "think" can easily be confused with "expanded thinking" and unnecessarily anthropomorphizes the tool……
 
-**效果**：
-- 配合领域特定提示词，性能提升高达 **54%**
+**Effect**:
+- Performance improvement of up to **54%** when used with domain-specific prompts
 
-**三大适用场景**：
+**Three Major Use Cases**:
 
-1. **工具输出分析**：需要仔细处理工具调用结果，可能需要回溯
-2. **政策密集环境**：需要遵循详细指南并验证合规性
-3. **顺序决策**：每个动作建立在前一个基础上，错误代价高（多步骤任务）
+1. **Tool Output Analysis**: Requires careful handling of tool call results, which may need to be traced back.
+2. **Policy-Dense Environments**: Requires adherence to detailed guidelines and verification of compliance.
+3. **Sequential Decision Making**: Each action builds on the previous one, with high costs for errors (multi-step tasks).
 
-**两种存储模式**（LangGraph 实现）：
+**Two Storage Modes** (implemented in LangGraph):
 
-**模式1：会话草稿本**
-- 临时存储，仅在单次对话中有效
-- 工具：`WriteToScratchpad`、`ReadFromScratchpad`
-- 适合：单次任务的中间结果
+**Mode 1: Session Scratchpad**
+- Temporary storage, effective only within a single conversation
+- Tools: `WriteToScratchpad`, `ReadFromScratchpad`
+- Suitable for: Intermediate results of a single task
 
-**模式2：持久化内存**
-- 使用 `InMemoryStore` 跨线程存储
-- 支持命名空间的键值对
-- 适合：需要跨多次会话访问的研究成果、用户偏好等
+**Mode 2: Persistent Memory**
+- Uses `InMemoryStore` for cross-thread storage
+- Supports key-value pairs with namespaces
+- Suitable for: Research findings and user preferences that need to be accessed across multiple sessions
 
-**类比**：类似 ChatGPT 的"记忆"功能和 Anthropic 多智能体研究系统的知识积累机制。
+**Analogy**: Similar to ChatGPT's "memory" feature and Anthropic's multi-agent research system's knowledge accumulation mechanism.
 
-这个 “上下文卸载” 核心超好懂 ——**不给 LLM 的 “临时内存”（上下文窗口）添负担，把中间信息、关键数据放到专门的 “草稿本 / 数据库” 里，需要时再调取**，本质是 “减负 + 精准存用信息”。
+This core concept of "context offloading" is extremely easy to understand — **not burdening the LLM's "temporary memory" (context window) with intermediate information and key data, but storing them in a dedicated "notepad / database" and retrieving them when needed**. The essence is "reducing the load + precise information storage and retrieval."
 
-1. 先搞懂：为什么需要 “卸载”？
+1. **Understanding the Need for "Offloading"**
 
-LLM 的上下文窗口就像你的 “短时记忆”—— 容量有限（比如只能记住几千 / 几万字），如果把所有中间步骤、工具输出、政策条款都堆进去，会出现两个问题：
+The LLM's context window is like your "short-term memory" — it has limited capacity (for example, it can only remember a few thousand or tens of thousands of characters). If all intermediate steps, tool outputs, and policy clauses are piled into it, two issues arise:
 
-- 信息拥挤：关键内容被淹没，LLM 记混、遗漏重要细节；
-- 效率下降：模型要花大量精力筛选信息，多步骤任务容易出错。
-    
-    而 “卸载” 就是把这些非即时核心的信息，移到专门的 “外部存储”，让 LLM 只聚焦当前最该处理的事。
+- **Information Overload**: Key content gets buried, and the LLM may mix up or miss important details.
+- **Efficiency Drop**: The model spends a lot of effort filtering information, making it prone to errors in multi-step tasks.
 
-2. 两种存储模式：对应不同需求
+    "Offloading" involves moving this non-core, non-immediate information to a dedicated "external storage," allowing the LLM to focus on the most relevant tasks at hand.
 
-- **会话草稿本**：相当于你做题时用的 “草稿纸”
-    
-    只在当前对话里生效，对话结束就清空。
-    
-    比如用工具查数据后，把原始结果写到草稿本，LLM 不用记住完整数据，后续需要分析时再读草稿本就行，不占主上下文空间。
-- **持久化内存**：相当于你的 “笔记本”
-    
-    跨对话、跨线程都能访问，数据长期保存。
-    
-    比如用户说过 “我过敏芒果”，把这个偏好存到持久化内存，下次不管隔多久聊天，LLM 都能调取，不用用户重复说。
-3. 什么时候用最香？（对应三大场景）
+2. **Two Storage Modes: Catering to Different Needs**
 
-- 处理工具输出时：比如用代码查了一堆数据，不用把所有数据都贴进上下文，只存关键结果到草稿本，LLM 专注分析；
-- 要守很多规则时：比如合规政策有几百条，不用全塞给 LLM，把核心条款存起来，需要验证时调取，避免遗漏；
-- 多步骤任务时：比如 “查资料→分析→生成报告”，每一步的结果存到草稿本，后续步骤能回溯，错了也能针对性修正，不用从头再来。
+- **Session Scratchpad**: Equivalent to the "scratch paper" you use when solving problems
 
- 4. 核心价值：简单却高效
+    Only effective within the current conversation, cleared when the conversation ends.
 
-为什么说 “简单到不敢信有效”？因为它没搞复杂技术，只是 “分了个存储位置”，但解决了 LLM 的核心痛点 —— 上下文拥挤。配合领域提示词后性能提升 54%，就是因为 LLM 能更专注于 “思考”，而不是 “记东西”。
+    For example, after using a tool to look up data, you can write the raw results to the scratchpad. The LLM doesn't need to remember the complete data; it can read from the scratchpad when needed for analysis, without occupying the main context space.
+- **Persistent Memory**: Equivalent to your "notebook"
 
-类比一下：就像你工作时，不会把所有文件、笔记都堆在桌面（对应上下文窗口），而是把暂时不用的放进 “草稿文件夹”（会话草稿本），常用的放进 “我的文档”（持久化内存），桌面只留当前要处理的文件 —— 效率自然翻倍。
+    Accessible across conversations and threads, with data stored long-term.
 
+    For example, if a user mentions "I am allergic to mangoes," you can store this preference in persistent memory. The next time you chat, regardless of how long it has been, the LLM can retrieve this information without the user having to repeat it.
 
-**代码示例**：
+3. **When is it Most Effective? (Corresponding to the Three Major Use Cases)**
+
+- When processing tool outputs: For example, if you use code to retrieve a large amount of data, you don't need to paste all the data into the context; store only the key results in the scratchpad, allowing the LLM to focus on analysis.
+- When following many rules: For example, if compliance policies have hundreds of clauses, you don't need to feed all of them to the LLM; store the core clauses and retrieve them when needed for verification, avoiding omissions.
+- When handling multi-step tasks: For example, "look up information → analyze → generate a report." Store the results of each step in the scratchpad, allowing subsequent steps to trace back and correct errors specifically, without starting over.
+
+4. **Core Value: Simple Yet Effective**
+
+Why is it "so simple you can hardly believe it works"? Because it doesn't involve complex technology, just "separating the storage location," but it addresses the core pain point of LLMs — context overload. A 54% performance improvement when used with domain-specific prompts is due to the LLM being able to focus more on "thinking" rather than "remembering."
+
+An analogy: Just like when you work, you don't pile all files and notes on your desktop (corresponding to the context window), but instead put temporarily unused items in a "scratch folder" (session scratchpad) and frequently used items in "My Documents" (persistent memory), leaving only the current files to be processed on the desktop — naturally doubling your efficiency.
+
+**Code Example**:
 
 ```python
 from typing import TypedDict
@@ -596,57 +592,57 @@ from langgraph.store.memory import InMemoryStore
 from langchain_anthropic import ChatAnthropic
 from langchain.tools import tool
 
-# 1. 定义带草稿本的状态
+# 1. Define the state with a scratchpad
 class AgentState(TypedDict):
     messages: list
-    scratchpad: str  # 草稿本，存储中间思考
+    scratchpad: str  # Scratchpad for storing intermediate thoughts
 
-# 2. 定义草稿本工具
+# 2. Define the scratchpad tools
 @tool
 def write_to_scratchpad(content: str) -> str:
-    """将内容写入草稿本"""
-    return f"已记录: {content}"
+    """Write content to the scratchpad"""
+    return f"Recorded: {content}"
 
 @tool
 def read_from_scratchpad() -> str:
-    """从草稿本读取内容"""
-    return "草稿本内容: [之前记录的信息]"
+    """Read content from the scratchpad"""
+    return "Scratchpad content: [previously recorded information]"
 
-# 3. 创建智能体节点
+# 3. Create the agent node
 def agent_node(state: AgentState):
     llm = ChatAnthropic(model="claude-sonnet-4-20250514")
     
-    system_prompt = """你有一个草稿本工具可以使用：
-    - write_to_scratchpad: 记录中间思考、计划、发现
-    - read_from_scratchpad: 查看之前记录的内容
+    system_prompt = """You have a scratchpad tool available:
+    - write_to_scratchpad: Record intermediate thoughts, plans, and findings
+    - read_from_scratchpad: Review previously recorded content
     
-    对于复杂任务：
-    1. 先将问题分解写入草稿本
-    2. 执行步骤时记录进度
-    3. 需要时读取之前的记录
+    For complex tasks:
+    1. Break down the problem and write it to the scratchpad
+    2. Record progress during execution
+    3. Retrieve previous records when needed
     
-    这样主上下文保持简洁，重要信息不会丢失。"""
+    This keeps the main context clean and ensures important information is not lost."""
     
     tools = [write_to_scratchpad, read_from_scratchpad]
     agent = create_react_agent(llm, tools, state_modifier=system_prompt)
     
     return agent.invoke(state)
 
-# 4. 持久化内存存储（跨会话）
+# 4. Persistent memory storage (across sessions)
 store = InMemoryStore()
 
 def save_to_memory(user_id: str, key: str, value: str):
-    """保存到持久化内存"""
+    """Save to persistent memory"""
     namespace = ("users", user_id)
     store.put(namespace, key, {"content": value})
 
 def load_from_memory(user_id: str, key: str) -> str:
-    """从持久化内存读取"""
+    """Read from persistent memory"""
     namespace = ("users", user_id)
     item = store.get(namespace, key)
     return item.value["content"] if item else None
 
-# 5. 使用示例
+# 5. Usage Example
 workflow = StateGraph(AgentState)
 workflow.add_node("agent", agent_node)
 workflow.add_edge(START, "agent")
@@ -654,23 +650,23 @@ workflow.add_edge("agent", END)
 
 app = workflow.compile()
 
-# 会话1：研究任务
+# Session 1: Research Task
 result1 = app.invoke({
-    "messages": [("user", "帮我研究量子计算的最新进展，这是个多步骤任务")]
+    "messages": [("user", "Help me research the latest developments in quantum computing. This is a multi-step task.")]
 })
 
-# 智能体会使用草稿本记录：
-# - 研究计划
-# - 已搜索的关键词
-# - 重要发现
-# - 待深入的方向
+# The agent will use the scratchpad to record:
+# - Research plan
+# - Keywords already searched
+# - Important findings
+# - Directions for further exploration
 
-# 会话2：继续研究（跨会话记忆）
-save_to_memory("user123", "quantum_research", "上次研究了量子纠缠和量子门")
+# Session 2: Continue Research (cross-session memory)
+save_to_memory("user123", "quantum_research", "Last time we researched quantum entanglement and quantum gates")
 
 previous_work = load_from_memory("user123", "quantum_research")
 result2 = app.invoke({
-    "messages": [("user", f"继续上次的研究。上次内容：{previous_work}")]
+    "messages": [("user", f"Continue the research from last time. Last time's content: {previous_work}")]
 })
 ```
 **Key Points**:

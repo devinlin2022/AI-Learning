@@ -264,14 +264,19 @@ async function main() {
   }
 
   /* ---- copy non-markdown assets into both language trees ---- */
-  for (const lang of LANGS) {
-    const base = path.join(ROOT, 'content', lang);
-    const files = await walkFiles(base);
+  // Assets are only mirrored under content/zh (translation only touches .md),
+  // but English pages reference them with the same relative paths, so the zh
+  // assets are copied into BOTH language output trees.
+  {
+    const zhBase = path.join(ROOT, 'content', 'zh');
+    const files = await walkFiles(zhBase);
     for (const rel of files) {
       if (rel.endsWith('.md')) continue;
-      const dest = path.join(DIST, lang, rel);
-      await fs.mkdir(path.dirname(dest), { recursive: true });
-      await fs.copyFile(path.join(base, rel), dest);
+      for (const lang of LANGS) {
+        const dest = path.join(DIST, lang, rel);
+        await fs.mkdir(path.dirname(dest), { recursive: true });
+        await fs.copyFile(path.join(zhBase, rel), dest);
+      }
     }
   }
 

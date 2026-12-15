@@ -8,9 +8,9 @@ topic:
 ---
 # Dismantling the ReAct Framework
 
-> ReAct = Reasoning + Acting. It allows the model to alternate between reasoning and acting: first, determine the next step, then call a tool, and then continue based on the observation results.
+> ReAct = Reasoning + Acting. It allows the model to alternate between reasoning and acting: first determine the next step, then call a tool, and then continue based on the observation results.
 
-ReAct is an introductory framework for understanding the Agent loop, but in engineering, don't blindly believe in "letting the model think continuously." What you really need to design are tools, states, stopping conditions, error recovery, and traces.
+ReAct is an introductory framework for understanding the Agent loop, but in engineering, don't blindly believe in "letting the model think continuously." What you really need to design are tools, states, stopping conditions, error recovery, and trace.
 
 ## Basic Pattern
 
@@ -19,7 +19,7 @@ Question: ...
 Thought: I need to search for evidence.
 Action: search(query="...")
 Observation: ...
-Thought: The evidence is enough.
+Thought: The evidence is sufficient.
 Final Answer: ...
 ```
 
@@ -84,7 +84,7 @@ You are an agent that solves the task by calling tools.
 Rules:
 - Use only the listed tools.
 - Stop when enough evidence is collected.
-- If evidence is missing, say what is missing.
+- If evidence is missing, state what is missing.
 - Never fabricate tool results.
 
 Task:
@@ -108,7 +108,7 @@ Return JSON:
 
 ## Tool Card is Crucial
 
-ReAct failures are often not due to the model's inability to reason, but rather to poor tool descriptions. Each tool should at least clearly specify:
+ReAct failures are often not due to the model's inability to reason, but rather to poor tool descriptions. Each tool should at least clearly state:
 
 - When to use it.
 - When not to use it.
@@ -120,15 +120,15 @@ ReAct failures are often not due to the model's inability to reason, but rather 
 
 For reference: [Tool Card Template](../../examples/tool-card-template.md).
 
-## Common Failure Patterns
+## Common Failure Modes
 
 | Failure | Phenomenon | Fix |
 |:---|:---|:---|
-| Infinite Loop | Continuously searching or repeatedly clicking | Maximum steps, repeat action detection |
+| Infinite Loop | Continuously searching or repeatedly clicking | Maximum steps, repeated action detection |
 | Incorrect Tool Selection | Should query the database but searches the web | Add Use When / Do Not Use to tool descriptions |
-| Overlong Observations | Tool returns overwhelm key information | Tool layer pagination, summarization, truncation |
+| Overly Long Observations | Tool returns overwhelm key information | Tool layer pagination, summarization, truncation |
 | Premature Final | Answers without sufficient evidence | Evidence gate, citation check |
-| Hallucination of Tool Results | Claims to have found results without calling the tool | Trace forces reference to observation |
+| Hallucination of Tool Results | Claims to have found results without calling the tool | Trace enforces referencing observations |
 | High-Risk Actions | Automatic payment, deletion, submission | Permission tier + human-in-the-loop |
 
 ## ReAct vs Plan-and-Execute
@@ -138,9 +138,9 @@ For reference: [Tool Card Template](../../examples/tool-card-template.md).
 | ReAct | Short tasks, information lookup, fast tool feedback | Prone to local greed and loops |
 | Plan-and-Execute | Long tasks, clear steps but need adjustments | Initial plan may become outdated |
 | Reflection | Tasks requiring review and correction | Reflection may also hallucinate |
-| Graph Workflow | Clear state branches, need for recovery | Higher design cost |
+| Graph Workflow | Clear state branches, need for recovery | Higher design costs |
 
-## Evaluating ReAct Agents
+## Evaluating ReAct Agent
 
 At least record:
 
@@ -154,11 +154,10 @@ At least record:
 
 ## Interview Expression
 
-> I would consider ReAct as the basic pattern of the Agent loop, but I wouldn't rely solely on prompts. In engineering implementations, I would add a tool registry, structured output, maximum steps, repeat action detection, permission verification, and traces. For business processes that require stability, I would prioritize using graph/workflow to handle deterministic steps, and only use ReAct at open decision points.
-
+> I view ReAct as the basic pattern of the Agent loop, but I don't rely solely on prompts. In engineering implementations, I add tool registries, structured outputs, maximum steps, repeated action detection, permission verification, and trace. For business processes that require stability, I prioritize using graph/workflow to handle deterministic steps, and only use ReAct at open decision points.
 ## Further Reading
 
 - [ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629)
-- [Anthropic: Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)
+- [Anthropic: Building Effective Agents](https://www.anthropic.com/engineering/building-effective-agents)
 - [LangGraph](https://github.com/langchain-ai/langgraph)
 - [OpenAI Swarm](https://github.com/openai/swarm)

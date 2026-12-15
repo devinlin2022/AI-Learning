@@ -197,6 +197,23 @@ function shapeOk(src, out) {
   return '';
 }
 
+/* ------------------------------ rate gate ------------------------------ */
+
+/**
+ * Providers throttle on tokens-per-minute, not requests-per-minute, so a burst
+ * of parallel workers trips the limit even at low concurrency. When one worker
+ * sees a 429, every worker pauses until the gate reopens — this keeps
+ * throughput far higher than each worker backing off independently.
+ */
+const rateGate = { until: 0 };
+async function respectGate() {
+  const wait = rateGate.until - Date.now();
+  if (wait > 0) await sleep(wait);
+}
+function tripGate(ms) {
+  rateGate.until = Math.max(rateGate.until, Date.now() + ms);
+}
+
 /* -------------------------------- LLM ---------------------------------- */
 
 const SYSTEM = `You are a senior technical translator specialising in AI, machine learning and software engineering. Translate the Chinese Markdown you receive into natural, precise English.
@@ -215,6 +232,7 @@ STRICT RULES:
 7. Output ONLY the translated Markdown. No preamble, no explanation, no wrapping code fence.`;
 
 async function chat(model, content, attemptLabel = '') {
+  await respectGate();
   const res = await fetch(`${BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -255,7 +273,7 @@ async function chat(model, content, attemptLabel = '') {
 async function translateChunk(src, stats) {
   if (fatalBilling) return null;
   const attempts = [
-    { model: MODEL, tries: 3 },
+    { model: MODEL, tries: 4 },
     { model: FALLBACK, tries: 2 },
   ];
   let lastErr = null;
@@ -263,7 +281,19 @@ async function translateChunk(src, stats) {
     for (let i = 0; i < tries; i++) {
       try {
         let out = await chat(model, src);
-        out = out.replace(/^```(?:markdown|md)?\n/i, '').replace(/\n```\s*$/, '');
+        // Some models wrap their reply in a ```markdown fence. Only strip that
+        // wrapper when it clearly *adds* two fences on top of the source's own
+        // count — otherwise we would eat a legitimate leading/trailing code
+        // fence that the chunk itself starts or ends with.
+        const srcFences = shape(src).fences;
+        const outFences = shape(out).fences;
+        if (
+          outFences === srcFences + 2 &&
+          /^```(?:markdown|md)?\s*\n/i.test(out) &&
+          /\n```\s*$/.test(out)
+        ) {
+          out = out.replace(/^```(?:markdown|md)?\s*\n/i, '').replace(/\n```\s*$/, '');
+        }
         const verdict = shapeOk(src, out);
         if (verdict === '') {
           stats.chunks++;
@@ -280,8 +310,16 @@ async function translateChunk(src, stats) {
         if (process.env.TRANSLATE_DEBUG) {
           console.warn(`[debug] ${model} attempt ${i + 1} error: ${msg.slice(0, 200)}`);
         }
-        // Back off harder on rate limiting.
-        await sleep(/429/.test(msg) ? 3000 * (i + 1) : 800 * (i + 1));
+        if (/429/.test(msg)) {
+          // Trips the shared gate: all workers pause together.
+          const wait = 20000 + Math.random() * 5000;
+          tripGate(wait);
+          await sleep(wait);
+        } else if (/TimeoutError|abort/i.test(msg)) {
+          await sleep(2000 * (i + 1));
+        } else {
+          await sleep(800 * (i + 1));
+        }
       }
     }
   }
@@ -463,6 +501,15 @@ async function main() {
   if (stats.filesWithFallback.length) {
     console.warn(`[translate] ${stats.filesWithFallback.length} files contain untranslated chunks:`);
     stats.filesWithFallback.slice(0, 20).forEach((f) => console.warn('  - ' + f));
+    // Surface the dominant failure reasons to make diagnosis one-glance.
+    const counts = {};
+    stats.failures.forEach((f) => {
+      const key = f.slice(0, 60);
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (top.length) console.warn('[translate] top failure reasons:');
+    top.forEach(([k, n]) => console.warn(`  ${n}x ${k}`));
   }
 }
 
